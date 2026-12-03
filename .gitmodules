@@ -1,0 +1,4 @@
+[submodule "vdr"]
+	path = vdr
+	url = https://github.com/ho-doan/vdr.git
+	branch = master

@@ -1,0 +1,24 @@
+name: Checkout pinned LinguaCut source
+description: Fetch the commit recorded by the vdr Git submodule with read-only access
+inputs:
+  ssh-key:
+    description: Read-only deploy key for ho-doan/vdr
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Read the submodule commit
+      id: source
+      shell: bash
+      run: |
+        test "$(git ls-tree HEAD -- vdr | cut -d ' ' -f1)" = 160000
+        ref=$(git rev-parse HEAD:vdr)
+        echo "ref=$ref" >> "$GITHUB_OUTPUT"
+    - name: Checkout private source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        repository: ho-doan/vdr
+        ref: ${{ steps.source.outputs.ref }}
+        path: vdr
+        ssh-key: ${{ inputs.ssh-key }}
+        persist-credentials: false
