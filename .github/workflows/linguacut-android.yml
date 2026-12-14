@@ -105,12 +105,14 @@ jobs:
           exec > "$RUNNER_TEMP/android-translation-tests.log" 2>&1
           dart test
       - name: Build ARM64 CI APK
+        id: ci_apk
         if: inputs.mode != 'signed' && inputs.mode != 'publish'
         run: |
           exec > "$RUNNER_TEMP/android-build.log" 2>&1
           flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64
           bash tool/package-android-release.sh ci
       - name: Build signed ARM64 release
+        id: signed_apk
         if: inputs.mode == 'signed' || inputs.mode == 'publish'
         env:
           KEYSTORE_BASE64: ${{ secrets.LINGUACUT_ANDROID_KEYSTORE_BASE64 }}
@@ -131,6 +133,14 @@ jobs:
           exec > "$RUNNER_TEMP/android-signed-build.log" 2>&1
           flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64
           bash tool/package-android-release.sh signed
+      - name: Report Android build failure
+        if: ${{ failure() && (steps.ci_apk.outcome == 'failure' || steps.signed_apk.outcome == 'failure') }}
+        run: |
+          # This repository is public. Report only known error signatures.
+          for log in "$RUNNER_TEMP/android-build.log" "$RUNNER_TEMP/android-signed-build.log"; do
+            [[ -f "$log" ]] || continue
+            grep -oE 'Missing classes detected while running R8|Missing class com[.]google[.]mlkit[.]vision[.]text[.][[:alnum:]_.$]+|minifyReleaseWithR8|Could not compile ngrok|error\[E[0-9]{4}\]|No space left on device|Gradle task assembleRelease failed' "$log" | sort -u || true
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ (inputs.mode == 'signed' || inputs.mode == 'publish') && 'android-arm64-release' || 'android-arm64-ci' }}
