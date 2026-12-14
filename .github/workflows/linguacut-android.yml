@@ -80,7 +80,7 @@ jobs:
           # The public job log can identify failures without printing private test output.
           grep -oE 'Could not compile ngrok|error\[E[0-9]{4}\]|No space left on device|SocketException|TimeoutException|TestFailure|Unsupported operation' "$log" | sort -u || true
           jq -Rsr '
-            split("\n") | map(fromjson?) |
+            split("\n") | map(fromjson? | select(type == "object")) |
             (map(select(.type == "testDone" and .result != "success") | .testID)) as $failed |
             .[] | select(.type == "testStart" and (.test.id as $id | $failed | index($id))) |
             .test.name
