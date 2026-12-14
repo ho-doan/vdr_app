@@ -58,6 +58,8 @@ jobs:
         run: |
           "${ANDROID_HOME:?Missing Android SDK}/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install Rust target for ngrok
+        run: rustup target add aarch64-linux-android
       - name: Verify Flutter and HTTP packages
         run: |
           exec > "$RUNNER_TEMP/android-tests.log" 2>&1
