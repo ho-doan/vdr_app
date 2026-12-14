@@ -81,11 +81,20 @@ jobs:
           grep -oE 'Could not compile ngrok|error\[E[0-9]{4}\]|No space left on device|SocketException|TimeoutException|TestFailure|Unsupported operation' "$log" | sort -u || true
           jq -Rsr '
             split("\n") | map(fromjson? | select(type == "object")) |
+            . as $events |
             (map(select(.type == "testDone" and .result != "success") | .testID)) as $failed |
             .[] | select(.type == "testStart" and (.test.id as $id | $failed | index($id))) |
-            .test.name
-          ' "$log" | while IFS= read -r failed_test; do
-            printf 'Failed test SHA-256 %s\n' "$(printf '%s' "$failed_test" | sha256sum | cut -d ' ' -f1)"
+            .test as $test |
+            ([$events[] | select(.type == "suite" and .suite.id == $test.suiteID) |
+              .suite.path // "" | split("/")[-1]][0] // "unknown") as $suite |
+            ([$events[] | select(.type == "error" and .testID == $test.id) |
+              .stackTrace // "" | split("\n")[] | select(contains("/" + $suite + ":")) |
+              capture("\\.dart:(?<line>[0-9]+)").line][0] // "-") as $line |
+            [$test.name, $suite, $line] | @tsv
+          ' "$log" | while IFS=$'\t' read -r failed_test suite line; do
+            printf 'Failed test SHA-256 %s, suite SHA-256 %s, line %s\n' \
+              "$(printf '%s' "$failed_test" | sha256sum | cut -d ' ' -f1)" \
+              "$(printf '%s' "$suite" | sha256sum | cut -d ' ' -f1)" "$line"
           done
           exit 1
       - name: Run translation package tests
