@@ -60,14 +60,39 @@ jobs:
             'platforms;android-36' 'build-tools;36.0.0'
       - name: Install Rust target for ngrok
         run: rustup target add aarch64-linux-android
-      - name: Verify Flutter and HTTP packages
+      - name: Resolve Flutter dependencies
         run: |
-          exec > "$RUNNER_TEMP/android-tests.log" 2>&1
+          exec > "$RUNNER_TEMP/android-dependencies.log" 2>&1
           flutter pub get --enforce-lockfile
           (cd packages/linguacut_translation && dart pub get)
+      - name: Analyze Flutter code
+        run: |
+          exec > "$RUNNER_TEMP/android-analyze.log" 2>&1
           flutter analyze --no-pub
-          flutter test --no-pub
-          (cd packages/linguacut_translation && dart test)
+      - name: Run Flutter tests
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/android-tests.log"
+          if flutter test --no-pub --machine > "$log" 2>&1; then
+            exit 0
+          fi
+
+          # The public job log can identify failures without printing private test output.
+          grep -oE 'Could not compile ngrok|error\[E[0-9]{4}\]|No space left on device|SocketException|TimeoutException|TestFailure|Unsupported operation' "$log" | sort -u || true
+          jq -Rsr '
+            split("\n") | map(fromjson?) |
+            (map(select(.type == "testDone" and .result != "success") | .testID)) as $failed |
+            .[] | select(.type == "testStart" and (.test.id as $id | $failed | index($id))) |
+            .test.name
+          ' "$log" | while IFS= read -r failed_test; do
+            printf 'Failed test SHA-256 %s\n' "$(printf '%s' "$failed_test" | sha256sum | cut -d ' ' -f1)"
+          done
+          exit 1
+      - name: Run translation package tests
+        working-directory: vdr/ai_video_editor/packages/linguacut_translation
+        run: |
+          exec > "$RUNNER_TEMP/android-translation-tests.log" 2>&1
+          dart test
       - name: Build ARM64 CI APK
         if: inputs.mode != 'signed' && inputs.mode != 'publish'
         run: |
