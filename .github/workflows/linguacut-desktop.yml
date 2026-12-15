@@ -106,17 +106,31 @@ jobs:
       - name: Run Flutter tests
         continue-on-error: true
         shell: bash
-        run: flutter test --no-pub > "$RUNNER_TEMP/desktop-tests.log" 2>&1
+        run: FLUTTER_BIN=flutter bash ../scripts/linguacut-test.sh flutter HEAD app > "$RUNNER_TEMP/desktop-tests.log" 2>&1
       - name: Run translation package tests
         working-directory: vdr/ai_video_editor/packages/linguacut_translation
         shell: bash
-        run: dart test > "$RUNNER_TEMP/desktop-translation-tests.log" 2>&1
+        run: |
+          log="$RUNNER_TEMP/desktop-translation-tests.log"
+          if ! FLUTTER_BIN=flutter bash ../../../scripts/linguacut-test.sh flutter HEAD translation > "$log" 2>&1; then
+            grep -oE 'Unable to satisfy.*pubspec.lock|No space left on device|TimeoutException|TestFailure' "$log" | sort -u || true
+            exit 1
+          fi
+      - name: Run Rust integration tests
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && matrix.platform == 'macos-arm64'
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/desktop-rust-tests.log"
+          if ! FLUTTER_BIN=flutter bash ../scripts/linguacut-test.sh rust > "$log" 2>&1; then
+            grep -oE 'Could not compile LinguaCut Rust|error\[E[0-9]{4}\]|No space left on device|TimeoutException|TestFailure' "$log" | sort -u || true
+            exit 1
+          fi
       - name: Build Web for macOS
         if: runner.os == 'macOS'
         shell: bash
         run: |
           exec > "$RUNNER_TEMP/desktop-web.log" 2>&1
-          flutter build web --no-web-resources-cdn \
+          flutter build web --no-pub --no-web-resources-cdn \
             --dart-define=LINGUACUT_TRUSTED_LAN=true --output build/linguacut-web
           test -z "$(find build/linguacut-web -type f \( -name '*.map' -o -name '*.dart' \) -print -quit)"
       - name: Build macOS application
@@ -129,8 +143,9 @@ jobs:
         run: |
           exec > "$RUNNER_TEMP/desktop-build.log" 2>&1
           # The release matrix already produces one package per architecture.
-          export FLUTTER_XCODE_ARCHS="$(uname -m)"
-          flutter --verbose build macos --release \
+          FLUTTER_XCODE_ARCHS="$(uname -m)"
+          export FLUTTER_XCODE_ARCHS
+          flutter --verbose build macos --release --no-pub \
             --dart-define="LINGUACUT_BUILD=$VERSION+$VERSION_CODE" \
             --dart-define="LINGUACUT_RELEASE_REPO=$RELEASE_REPO"
       - name: Report macOS build failure
@@ -169,18 +184,25 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$app" "dist/LinguaCut-$VERSION-$PLATFORM.zip"
       - name: Build Windows with Web
         if: runner.os == 'Windows'
+        id: windows_build
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           exec > "$RUNNER_TEMP/desktop-build.log" 2>&1
-          flutter build web --no-web-resources-cdn \
+          flutter build web --no-pub --no-web-resources-cdn \
             --dart-define=LINGUACUT_TRUSTED_LAN=true --output build/linguacut-web
           test -z "$(find build/linguacut-web -type f \( -name '*.map' -o -name '*.dart' \) -print -quit)"
-          flutter build windows --release \
+          flutter build windows --release --no-pub \
             --dart-define="LINGUACUT_BUILD=$VERSION+$VERSION_CODE" \
             --dart-define="LINGUACUT_RELEASE_REPO=$RELEASE_REPO"
+      - name: Report Windows build failure
+        if: failure() && steps.windows_build.outcome == 'failure'
+        shell: bash
+        run: |
+          grep -oE 'Could not compile LinguaCut Rust|error\[E[0-9]{4}\]|No space left on device|CMake Error|MSB[0-9]{4}|LNK[0-9]{4}|Failed to build Windows app' \
+            "$RUNNER_TEMP/desktop-build.log" | sort -u || true
       - name: Verify Windows LAN host and archive
         if: runner.os == 'Windows'
         shell: pwsh

@@ -103,7 +103,7 @@ jobs:
         shell: bash
         run: |
           log="$RUNNER_TEMP/android-tests.log"
-          if flutter test --no-pub --machine > "$log" 2>&1; then
+          if FLUTTER_BIN=flutter LINGUACUT_FLUTTER_TEST_MACHINE=1 bash ../scripts/linguacut-test.sh flutter HEAD app > "$log" 2>&1; then
             exit 0
           fi
           echo '::warning::Flutter tests failed. The Android build will continue.'
@@ -130,9 +130,13 @@ jobs:
           exit 1
       - name: Run translation package tests
         working-directory: vdr/ai_video_editor/packages/linguacut_translation
+        shell: bash
         run: |
-          exec > "$RUNNER_TEMP/android-translation-tests.log" 2>&1
-          dart test
+          log="$RUNNER_TEMP/android-translation-tests.log"
+          if ! FLUTTER_BIN=flutter bash ../../../scripts/linguacut-test.sh flutter HEAD translation > "$log" 2>&1; then
+            grep -oE 'Unable to satisfy.*pubspec.lock|No space left on device|TimeoutException|TestFailure' "$log" | sort -u || true
+            exit 1
+          fi
       - name: Build ARM64 CI APK
         id: ci_apk
         if: inputs.mode != 'signed' && inputs.mode != 'publish'
@@ -168,7 +172,7 @@ jobs:
           # This repository is public. Report only known error signatures.
           for log in "$RUNNER_TEMP/android-build.log" "$RUNNER_TEMP/android-signed-build.log"; do
             [[ -f "$log" ]] || continue
-            grep -oE 'Missing classes detected while running R8|Missing class com[.]google[.]mlkit[.]vision[.]text[.][[:alnum:]_.$]+|minifyReleaseWithR8|Could not compile ngrok|error\[E[0-9]{4}\]|No space left on device|Gradle task assembleRelease failed' "$log" | sort -u || true
+            grep -oE 'Missing classes detected while running R8|Missing class com[.]google[.]mlkit[.]vision[.]text[.][[:alnum:]_.$]+|minifyReleaseWithR8|Could not compile ngrok|error\[E[0-9]{4}\]|No space left on device|Gradle task assembleRelease failed|Failed to read key|Cannot recover key|Keystore was tampered with, or password was incorrect|No key with alias|Invalid keystore format|Execution failed for task [^[:space:]]+' "$log" | sort -u || true
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
