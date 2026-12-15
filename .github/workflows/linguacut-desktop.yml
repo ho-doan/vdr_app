@@ -127,7 +127,9 @@ jobs:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           exec > "$RUNNER_TEMP/desktop-build.log" 2>&1
-          flutter build macos --release \
+          # The release matrix already produces one package per architecture.
+          export FLUTTER_XCODE_ARCHS="$(uname -m)"
+          flutter --verbose build macos --release \
             --dart-define="LINGUACUT_BUILD=$VERSION+$VERSION_CODE" \
             --dart-define="LINGUACUT_RELEASE_REPO=$RELEASE_REPO"
       - name: Report macOS build failure
@@ -136,14 +138,20 @@ jobs:
         run: |
           log="$RUNNER_TEMP/desktop-build.log"
           # The public job only reports known tool diagnostics without paths or source.
-          grep -oE 'Could not compile ngrok for [[:alnum:]_-]+|error\\[E[0-9]{4}\\]|error: (linking with [[:alnum:]_+-]+ failed|failed to (run custom build command|load manifest|read|open|get|download|compile|create|write)|could not (execute process|compile|find|download)|no matching package named)|No such file or directory|Permission denied|Operation not permitted|No space left on device|os error [0-9]+|failed to get successful HTTP response|Could not resolve host|CocoaPods could not find compatible versions|No profiles for|requires a development team|No signing certificate|Command PhaseScriptExecution failed|Failed to build macOS app|error: (linker command failed|failed to build module|could not build module|no such module|unable to attach DB)|deny\\([0-9]+\\) file-(read|write)[[:alnum:]-]*' "$log" | sort -u || true
+          grep -oE \
+            -e 'Could not compile ngrok for (aarch64|x86_64)-apple-darwin|error\[E[0-9]{4}\]' \
+            -e 'error: failed to run custom build command for `[[:alnum:]_. -]+`|error: (failed to (load manifest|read|open|get|download|compile|create|write)|could not (execute process|compile|find|download)|no matching package named)' \
+            -e 'error: (linking with [[:alnum:]_+-]+ failed|linker command failed|failed to build module|could not build module|no such module|unable to attach DB)|failed to find tool|error occurred in cc-rs|clang: error: [[:alpha:] -]+|xcrun: error: [[:alpha:] -]+' \
+            -e 'No such file or directory|Permission denied|Operation not permitted|No space left on device|os error [0-9]+|failed to get successful HTTP response|Could not resolve host|rustup could not choose|no default is configured|target may not be installed' \
+            -e 'CocoaPods could not find compatible versions|No profiles for|requires a development team|No signing certificate|Command PhaseScriptExecution failed|Failed to build macOS app|deny\([0-9]+\) file-(read|write)[[:alnum:]-]*' \
+            "$log" | sort -u || true
       - name: Verify bundled Web and macOS architecture
         if: runner.os == 'macOS'
         shell: bash
         run: |
           app=build/macos/Build/Products/Release/LinguaCut.app
           test -s "$app/Contents/Resources/linguacut-web/main.dart.js"
-          lipo "$app/Contents/MacOS/LinguaCut" -verify_arch "$(uname -m)"
+          test "$(lipo -archs "$app/Contents/MacOS/LinguaCut")" = "$(uname -m)"
       - name: Verify macOS code signature and archive
         if: runner.os == 'macOS'
         shell: bash
