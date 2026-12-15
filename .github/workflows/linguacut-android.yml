@@ -54,12 +54,41 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
       - name: Install Android SDK
         run: |
           "${ANDROID_HOME:?Missing Android SDK}/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-36' 'build-tools;36.0.0'
       - name: Install Rust target for ngrok
         run: rustup target add aarch64-linux-android
+      - name: Locate Cargo registry
+        id: cargo_home
+        shell: bash
+        run: |
+          registry="${CARGO_HOME:-$HOME/.cargo}/registry"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            registry=$(cygpath -m "$registry")
+          fi
+          printf 'registry=%s\n' "$registry" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo dependencies
+        id: cargo_cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ steps.cargo_home.outputs.registry }}/index
+            ${{ steps.cargo_home.outputs.registry }}/cache
+          key: cargo-registry-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vdr/ai_video_editor/packages/linguacut_tunnel/native/Cargo.lock') }}
+      - name: Fetch locked Cargo dependencies
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        run: cargo fetch --locked --manifest-path packages/linguacut_tunnel/native/Cargo.toml
+      - name: Save Cargo dependencies
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ steps.cargo_home.outputs.registry }}/index
+            ${{ steps.cargo_home.outputs.registry }}/cache
+          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
       - name: Resolve Flutter dependencies
         run: |
           exec > "$RUNNER_TEMP/android-dependencies.log" 2>&1

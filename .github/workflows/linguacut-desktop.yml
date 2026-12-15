@@ -55,12 +55,41 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
       - name: Install macOS Rust targets for ngrok
         if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Install Windows Rust target for ngrok
         if: runner.os == 'Windows'
         run: rustup target add x86_64-pc-windows-msvc
+      - name: Locate Cargo registry
+        id: cargo_home
+        shell: bash
+        run: |
+          registry="${CARGO_HOME:-$HOME/.cargo}/registry"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            registry=$(cygpath -m "$registry")
+          fi
+          printf 'registry=%s\n' "$registry" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo dependencies
+        id: cargo_cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ steps.cargo_home.outputs.registry }}/index
+            ${{ steps.cargo_home.outputs.registry }}/cache
+          key: cargo-registry-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('vdr/ai_video_editor/packages/linguacut_tunnel/native/Cargo.lock') }}
+      - name: Fetch locked Cargo dependencies
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        run: cargo fetch --locked --manifest-path packages/linguacut_tunnel/native/Cargo.toml
+      - name: Save Cargo dependencies
+        if: steps.cargo_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ steps.cargo_home.outputs.registry }}/index
+            ${{ steps.cargo_home.outputs.registry }}/cache
+          key: ${{ steps.cargo_cache.outputs.cache-primary-key }}
       - name: Read desktop version
         id: version
         shell: bash
@@ -107,7 +136,7 @@ jobs:
         run: |
           log="$RUNNER_TEMP/desktop-build.log"
           # The public job only reports known tool diagnostics without paths or source.
-          grep -oE 'CocoaPods could not find compatible versions|No profiles for|requires a development team|No signing certificate|Command PhaseScriptExecution failed|No space left on device|Could not compile ngrok|error\[E[0-9]{4}\]|Failed to build macOS app|error: (linker command failed|failed to build module|could not build module|no such module|unable to attach DB)|deny\([0-9]+\) file-(read|write)[[:alnum:]-]*' "$log" | sort -u || true
+          grep -oE 'Could not compile ngrok for [[:alnum:]_-]+|error\\[E[0-9]{4}\\]|error: (linking with [[:alnum:]_+-]+ failed|failed to (run custom build command|load manifest|read|open|get|download|compile|create|write)|could not (execute process|compile|find|download)|no matching package named)|No such file or directory|Permission denied|Operation not permitted|No space left on device|os error [0-9]+|failed to get successful HTTP response|Could not resolve host|CocoaPods could not find compatible versions|No profiles for|requires a development team|No signing certificate|Command PhaseScriptExecution failed|Failed to build macOS app|error: (linker command failed|failed to build module|could not build module|no such module|unable to attach DB)|deny\\([0-9]+\\) file-(read|write)[[:alnum:]-]*' "$log" | sort -u || true
       - name: Verify bundled Web and macOS architecture
         if: runner.os == 'macOS'
         shell: bash
