@@ -20,8 +20,10 @@ git add vdr
 
 GitHub Actions dùng deploy key chỉ đọc, lưu dưới tên
 `VDR_SOURCE_SSH_KEY` trong environment. Các workflow chỉ chạy trên
-`master` của `ho-doan/vdr_app`. Log chi tiết từ bước kiểm thử và build
-ở trên runner. Artifact chỉ chứa APK, ZIP và metadata phát hành.
+`master` của `ho-doan/vdr_app`. Log chi tiết từ bước kiểm thử và build ở trên runner. Desktop tách bước
+khôi phục dependency, analyzer, Flutter test và test gói dịch để trạng
+thái trên Actions chỉ rõ bước gặp lỗi. Artifact chỉ chứa APK, ZIP và
+metadata phát hành.
 
 - Desktop phát hành qua **LinguaCut Desktop → Run workflow** với
   `publish=true`. Job publish dùng quyền ghi Releases của repo này.

@@ -51,24 +51,36 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
+      - name: Install macOS Rust targets for ngrok
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Install Windows Rust target for ngrok
+        if: runner.os == 'Windows'
+        run: rustup target add x86_64-pc-windows-msvc
       - name: Read desktop version
         id: version
         shell: bash
         run: python tool/desktop_release.py >> "$GITHUB_OUTPUT"
-      - name: Verify Flutter and HTTP packages
+      - name: Resolve Flutter and HTTP dependencies
         shell: bash
         run: |
-          exec > "$RUNNER_TEMP/desktop-tests.log" 2>&1
+          exec > "$RUNNER_TEMP/desktop-dependencies.log" 2>&1
           flutter pub get
           (cd packages/linguacut_translation && dart pub get)
-          flutter analyze --no-pub
-          flutter test --no-pub
-          cd packages/linguacut_translation
-          dart test
+      - name: Analyze Flutter code
+        shell: bash
+        run: flutter analyze --no-pub > "$RUNNER_TEMP/desktop-analyze.log" 2>&1
+      - name: Run Flutter tests
+        shell: bash
+        run: flutter test --no-pub > "$RUNNER_TEMP/desktop-tests.log" 2>&1
+      - name: Run translation package tests
+        working-directory: vdr/ai_video_editor/packages/linguacut_translation
+        shell: bash
+        run: dart test > "$RUNNER_TEMP/desktop-translation-tests.log" 2>&1
       - name: Build and archive macOS with Web
         if: runner.os == 'macOS'
         shell: bash
