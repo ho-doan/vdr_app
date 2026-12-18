@@ -141,14 +141,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
-          # Native assets build Rust and C from the same Apple SDK as the app.
-          SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
-          CC="$(xcrun --sdk macosx --find clang)"
-          AR="$(xcrun --sdk macosx --find ar)"
-          export SDKROOT CC AR
-          test -d "$SDKROOT"
-          xcodebuild -version
-          "$CC" --version
           exec > "$RUNNER_TEMP/desktop-build.log" 2>&1
           # The release matrix already produces one package per architecture.
           FLUTTER_XCODE_ARCHS="$(uname -m)"
